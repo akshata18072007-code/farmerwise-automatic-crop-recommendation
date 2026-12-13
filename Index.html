@@ -1,22 +1,109 @@
 
-<section class="automatic-weather">
-    <h2>Automatic Farm Data</h2>
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>FarmerWise - Smart Crop Recommendation</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
 
-    <p>Detect your farm location and fetch live weather data.</p>
+<header>
+    <h1>🌱 FarmerWise</h1>
+    <p>Smart Crop Recommendation System</p>
+    <p>Make better farming decisions with soil and weather data.</p>
+</header>
 
-    <button onclick="getFarmWeather()">
-        Detect Location & Get Weather
-    </button>
+<main>
+<section class="card">
+    <h2>Farm Location</h2>
 
-    <label>Temperature (°C)</label>
-    <input id="temperature" type="number" readonly>
+    <label>State / UT</label>
+    <select id="state">
+        <option value="">Select State</option>
+        <option>Karnataka</option>
+        <option>Maharashtra</option>
+        <option>Andhra Pradesh</option>
+        <option>Telangana</option>
+        <option>Tamil Nadu</option>
+        <option>Kerala</option>
+    </select>
 
-    <label>Humidity (%)</label>
-    <input id="humidity" type="number" readonly>
+    <label>District</label>
+    <select id="district">
+        <option value="">Select District</option>
+        <option>Vijayapura</option>
+        <option>Bengaluru</option>
+        <option>Belagavi</option>
+        <option>Bagalkot</option>
+        <option>Mysuru</option>
+    </select>
 
-    <label>Rainfall (mm)</label>
-    <input id="rainfall" type="number" readonly>
+    <label>Soil Type</label>
+    <select id="soil_type">
+        <option value="">Select Soil</option>
+        <option>Black Soil</option>
+        <option>Red Soil</option>
+        <option>Alluvial Soil</option>
+        <option>Laterite Soil</option>
+        <option>Sandy Soil</option>
+    </select>
+
+    <label>Season</label>
+    <select id="season">
+        <option value="">Select Season</option>
+        <option>Rabi (Winter)</option>
+        <option>Kharif (Monsoon)</option>
+        <option>Zaid (Summer)</option>
+    </select>
 </section>
 
-<script src="script.js"></script>
+<section class="card">
+    <h2>Soil and Weather Parameters</h2>
 
+    <button type="button" onclick="getFarmWeather()">
+        📍 Detect Location & Get Automatic Weather
+    </button>
+
+    <p id="weatherStatus"></p>
+
+    <div class="grid">
+        <label>Nitrogen (N)<input id="N" type="number" step="any"></label>
+        <label>Phosphorus (P)<input id="P" type="number" step="any"></label>
+        <label>Potassium (K)<input id="K" type="number" step="any"></label>
+        <label>Soil pH<input id="ph" type="number" step="any"></label>
+        <label>Organic Carbon (g/kg)<input id="organic_carbon" type="number" step="any"></label>
+        <label>Clay (%)<input id="clay" type="number" step="any"></label>
+        <label>Sand (%)<input id="sand" type="number" step="any"></label>
+        <label>Silt (%)<input id="silt" type="number" step="any"></label>
+        <label>Mean Temperature (°C)<input id="temperature" type="number" step="any" readonly></label>
+        <label>Maximum Temperature (°C)<input id="max_temperature" type="number" step="any" readonly></label>
+        <label>Minimum Temperature (°C)<input id="min_temperature" type="number" step="any" readonly></label>
+        <label>Humidity (%)<input id="humidity" type="number" step="any" readonly></label>
+        <label>Rainfall (mm)<input id="rainfall" type="number" step="any" readonly></label>
+        <label>Solar Radiation<input id="solar_radiation" type="number" step="any" readonly></label>
+        <label>Wind Speed (m/s)<input id="wind_speed" type="number" step="any" readonly></label>
+        <label>Elevation (m)<input id="elevation" type="number" step="any" readonly></label>
+    </div>
+
+    <p>Soil nutrient values must come from soil testing or sensors.</p>
+
+    <button type="button" onclick="getRecommendation()">
+        🌾 Get Crop Recommendation
+    </button>
+</section>
+
+<section class="card">
+    <h2>Crop Recommendations</h2>
+    <div id="results">Your crop recommendations will appear here.</div>
+</section>
+</main>
+
+<footer>
+    <p>FarmerWise | Smart Agriculture Through Machine Learning</p>
+</footer>
+
+<script src="script.js"></script>
+</body>
+</html>
