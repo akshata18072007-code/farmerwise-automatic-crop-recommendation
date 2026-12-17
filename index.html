@@ -2,97 +2,99 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>FarmerWise - Smart Crop Recommendation</title>
-  <link rel="stylesheet" href="style.css">
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>FarmerWise - Smart Crop Recommendation</title>
+    <link rel="stylesheet" href="style.css">
+    <script src="script.js?v=10" defer></script>
 </head>
 <body>
-  <header class="hero">
-    <h1>🌱 FarmerWise</h1>
+
+<header>
+    <h1>🌾 FarmerWise</h1>
     <p>AI-Powered Crop Recommendation System</p>
-    <p>Smarter farming decisions with local agricultural and weather data.</p>
-  </header>
+</header>
 
-  <main class="container">
-    <section class="card">
-      <h2>📍 Farm Location</h2>
+<main>
+    <section class="container">
+        <h2>Enter Your Farm Details</h2>
 
-      <label for="state">State / Union Territory</label>
-      <select id="state">
-        <option value="">Loading states...</option>
-      </select>
+        <form id="cropForm">
 
-      <label for="district">District</label>
-      <select id="district" disabled>
-        <option value="">Select state first</option>
-      </select>
+            <label for="state">Select State</label>
+            <select id="state" required>
+                <option value="">Loading states...</option>
+            </select>
 
-      <label for="season">Growing Season</label>
-      <select id="season">
-        <option value="">Loading seasons...</option>
-      </select>
+            <label for="district">Select District</label>
+            <select id="district" required disabled>
+                <option value="">Choose District</option>
+            </select>
 
-      <p id="locationStatus" class="status"></p>
+            <label for="season">Select Season</label>
+            <select id="season" required>
+                <option value="">Loading seasons...</option>
+            </select>
+
+            <label for="soil">Soil Type</label>
+            <select id="soil" required>
+                <option value="">Choose Soil Type</option>
+                <option value="Alluvial">Alluvial</option>
+                <option value="Black">Black</option>
+                <option value="Red">Red</option>
+                <option value="Laterite">Laterite</option>
+                <option value="Sandy">Sandy</option>
+                <option value="Clay">Clay</option>
+                <option value="Loamy">Loamy</option>
+                <option value="Unknown">Unknown</option>
+            </select>
+
+            <div class="weather-box">
+                <h3>🌤️ Weather Information</h3>
+
+                <p id="weatherStatus">
+                    Select a district to retrieve weather.
+                </p>
+
+                <div class="weather-grid">
+                    <div>
+                        <label for="temperature">Temperature (°C)</label>
+                        <input id="temperature" type="text" readonly>
+                    </div>
+
+                    <div>
+                        <label for="humidity">Humidity (%)</label>
+                        <input id="humidity" type="text" readonly>
+                    </div>
+
+                    <div>
+                        <label for="rainfall">Rainfall (mm)</label>
+                        <input id="rainfall" type="text" readonly>
+                    </div>
+                </div>
+
+                <button type="button" id="weatherBtn" class="secondary-btn">
+                    📍 Use My Current Location
+                </button>
+            </div>
+
+            <button type="submit" class="submit-btn">
+                🌱 Recommend Crops
+            </button>
+
+            <p id="predictionStatus"></p>
+        </form>
     </section>
 
-    <section class="card">
-      <h2>🌦️ Automatic Weather Conditions</h2>
-      <p class="help">
-        Weather is fetched automatically after you select a district.
-      </p>
-
-      <p id="weatherStatus" class="status">
-        Select a state and district to load weather.
-      </p>
-
-      <div class="weather-grid">
-        <div class="weather-item">
-          <span>Temperature</span>
-          <strong id="temperature">--</strong>
-          <small>°C</small>
-        </div>
-        <div class="weather-item">
-          <span>Humidity</span>
-          <strong id="humidity">--</strong>
-          <small>%</small>
-        </div>
-        <div class="weather-item">
-          <span>Rainfall today</span>
-          <strong id="rainfall">--</strong>
-          <small>mm forecast</small>
-        </div>
-      </div>
-
-      <button type="button" id="weatherBtn" class="secondary-btn">
-        📍 Use my GPS location instead
-      </button>
+    <section id="resultSection" class="container" hidden>
+        <h2>🌾 Recommended Crops</h2>
+        <div id="result"></div>
     </section>
+</main>
 
-    <section class="card">
-      <h2>🌾 Crop Recommendation</h2>
-      <p class="help">
-        Select your location and season. FarmerWise will use the
-        available historical district and seasonal data.
-      </p>
+<footer>
+    <p>FarmerWise | Smart Farming for a Better Tomorrow</p>
+</footer>
 
-      <button type="button" id="predictBtn" class="submit-btn" disabled>
-        Get Crop Recommendations
-      </button>
-
-      <p id="predictionStatus" class="status"></p>
-    </section>
-
-    <section class="card" id="resultSection" hidden>
-      <h2>🌱 Recommended Crops</h2>
-      <div id="result"></div>
-    </section>
-  </main>
-
-  <footer>
-    FarmerWise | Smart Agriculture Through Machine Learning
-  </footer>
-
-  <script src="script.js"></script>
 </body>
 </html>
