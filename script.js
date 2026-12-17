@@ -1,357 +1,255 @@
 
-// =====================================
-// FARMERWISE - JAVASCRIPT
-// =====================================
-
-// Later, replace this with your deployed Flask backend URL.
 const API_URL = "YOUR_RENDER_BACKEND_URL";
-
-// District list (initial selection options)
-const districts = {
-    "Karnataka": [
-        "Bengaluru Urban", "Mysuru", "Mandya", "Hassan",
-        "Belagavi", "Dharwad", "Shivamogga", "Tumakuru",
-        "Udupi", "Dakshina Kannada", "Ballari", "Vijayapura"
-    ],
-    "Maharashtra": [
-        "Pune", "Mumbai", "Nagpur", "Nashik",
-        "Kolhapur", "Solapur", "Aurangabad", "Amravati"
-    ],
-    "Tamil Nadu": [
-        "Chennai", "Coimbatore", "Madurai", "Salem",
-        "Thanjavur", "Tiruchirappalli"
-    ],
-    "Andhra Pradesh": [
-        "Guntur", "Krishna", "Kurnool", "Nellore",
-        "Prakasam", "Anantapur"
-    ],
-    "Telangana": [
-        "Hyderabad", "Warangal", "Karimnagar",
-        "Nalgonda", "Khammam", "Nizamabad"
-    ],
-    "Kerala": [
-        "Thiruvananthapuram", "Kochi", "Kozhikode",
-        "Thrissur", "Palakkad", "Kannur"
-    ],
-    "Gujarat": [
-        "Ahmedabad", "Surat", "Rajkot", "Vadodara",
-        "Bhavnagar", "Junagadh"
-    ],
-    "Rajasthan": [
-        "Jaipur", "Jodhpur", "Udaipur", "Kota",
-        "Bikaner", "Ajmer"
-    ],
-    "Punjab": [
-        "Amritsar", "Ludhiana", "Patiala", "Bathinda",
-        "Jalandhar", "Moga"
-    ],
-    "Haryana": [
-        "Gurugram", "Hisar", "Karnal", "Rohtak",
-        "Panipat", "Ambala"
-    ],
-    "Uttar Pradesh": [
-        "Lucknow", "Kanpur", "Agra", "Varanasi",
-        "Prayagraj", "Meerut"
-    ],
-    "Madhya Pradesh": [
-        "Bhopal", "Indore", "Jabalpur", "Gwalior",
-        "Ujjain", "Sagar"
-    ],
-    "West Bengal": [
-        "Kolkata", "Howrah", "Bardhaman", "Nadia",
-        "Murshidabad", "Darjeeling"
-    ],
-    "Bihar": [
-        "Patna", "Gaya", "Muzaffarpur", "Bhagalpur",
-        "Darbhanga", "Purnia"
-    ],
-    "Odisha": [
-        "Bhubaneswar", "Cuttack", "Puri", "Ganjam",
-        "Sambalpur", "Balasore"
-    ],
-    "Assam": [
-        "Guwahati", "Dibrugarh", "Jorhat", "Silchar",
-        "Nagaon", "Tinsukia"
-    ]
-};
-
-// =====================================
-// 1. STATE AND DISTRICT SELECTION
-// =====================================
 
 const stateSelect = document.getElementById("state");
 const districtSelect = document.getElementById("district");
-
-stateSelect.addEventListener("change", function () {
-
-    const selectedState = this.value;
-
-    districtSelect.innerHTML =
-        '<option value="">Choose District</option>';
-
-    if (districts[selectedState]) {
-
-        districts[selectedState].forEach(function (district) {
-
-            const option = document.createElement("option");
-
-            option.value = district;
-            option.textContent = district;
-
-            districtSelect.appendChild(option);
-
-        });
-
-    }
-
-});
-
-// =====================================
-// 2. GPS WEATHER INFORMATION
-// =====================================
-
-let farmCoordinates = null;
-let weatherData = null;
+const seasonSelect = document.getElementById("season");
 
 const weatherBtn = document.getElementById("weatherBtn");
 const weatherStatus = document.getElementById("weatherStatus");
 
-weatherBtn.addEventListener("click", function () {
+const cropForm = document.getElementById("cropForm");
+const resultSection = document.getElementById("resultSection");
+const resultContainer = document.getElementById("result");
 
+let locations = {};
+let gpsCoordinates = null;
+
+function setWeather(data) {
+    document.getElementById("temperature").value =
+        data.temperature ?? "";
+
+    document.getElementById("humidity").value =
+        data.humidity ?? "";
+
+    document.getElementById("rainfall").value =
+        data.rainfall_forecast_mm ?? "";
+
+    weatherStatus.textContent =
+        `Weather loaded using ${data.source}.`;
+}
+
+async function loadLocations() {
+    try {
+        const response = await fetch(`${API_URL}/locations`);
+
+        if (!response.ok) {
+            throw new Error("Could not load locations");
+        }
+
+        const data = await response.json();
+
+        locations = data.districts;
+
+        stateSelect.innerHTML =
+            '<option value="">Choose State</option>';
+
+        data.states.forEach(state => {
+            const option = document.createElement("option");
+            option.value = state;
+            option.textContent = state;
+            stateSelect.appendChild(option);
+        });
+
+        districtSelect.innerHTML =
+            '<option value="">Choose District</option>';
+
+        seasonSelect.innerHTML =
+            '<option value="">Choose Season</option>';
+
+        data.seasons.forEach(season => {
+            const option = document.createElement("option");
+            option.value = season;
+            option.textContent = season;
+            seasonSelect.appendChild(option);
+        });
+
+    } catch (error) {
+        weatherStatus.textContent =
+            "Unable to load locations. Check backend connection.";
+
+        console.error(error);
+    }
+}
+
+stateSelect.addEventListener("change", function () {
+    districtSelect.innerHTML =
+        '<option value="">Choose District</option>';
+
+    const districtList = locations[this.value] || [];
+
+    districtList.forEach(district => {
+        const option = document.createElement("option");
+        option.value = district;
+        option.textContent = district;
+        districtSelect.appendChild(option);
+    });
+});
+
+async function getDistrictWeather() {
+    const state = stateSelect.value;
+    const district = districtSelect.value;
+
+    if (!state || !district) return;
+
+    gpsCoordinates = null;
+    weatherStatus.textContent =
+        "Retrieving district weather...";
+
+    try {
+        const params = new URLSearchParams({
+            state: state,
+            district: district
+        });
+
+        const response = await fetch(
+            `${API_URL}/weather?${params}`
+        );
+
+        const data = await response.json();
+
+        if (!response.ok) {
+            throw new Error(data.error || "Weather unavailable");
+        }
+
+        setWeather(data);
+
+    } catch (error) {
+        weatherStatus.textContent = error.message;
+    }
+}
+
+districtSelect.addEventListener(
+    "change",
+    getDistrictWeather
+);
+
+weatherBtn.addEventListener("click", function () {
     if (!navigator.geolocation) {
         weatherStatus.textContent =
-            "GPS is not supported by this browser.";
+            "GPS is not supported by your browser.";
         return;
     }
 
     weatherStatus.textContent =
-        "Getting your location...";
+        "Waiting for location permission...";
 
     navigator.geolocation.getCurrentPosition(
-
-        async function (position) {
-
-            const latitude = position.coords.latitude;
-            const longitude = position.coords.longitude;
-
-            farmCoordinates = {
-                latitude,
-                longitude
-            };
-
+        async position => {
             try {
+                const lat = position.coords.latitude;
+                const lon = position.coords.longitude;
+
+                const params = new URLSearchParams({
+                    lat: lat,
+                    lon: lon
+                });
 
                 weatherStatus.textContent =
-                    "Retrieving weather information...";
+                    "Getting GPS weather...";
 
-                const url =
-                    `https://api.open-meteo.com/v1/forecast?latitude=${latitude}&longitude=${longitude}&current=temperature_2m,relative_humidity_2m&daily=precipitation_sum&forecast_days=1&timezone=auto`;
-
-                const response = await fetch(url);
-
-                if (!response.ok) {
-                    throw new Error("Weather service unavailable.");
-                }
+                const response = await fetch(
+                    `${API_URL}/weather?${params}`
+                );
 
                 const data = await response.json();
 
-                const temperature =
-                    data.current.temperature_2m;
+                if (!response.ok) {
+                    throw new Error(
+                        data.error || "GPS weather unavailable"
+                    );
+                }
 
-                const humidity =
-                    data.current.relative_humidity_2m;
+                gpsCoordinates = { latitude: lat, longitude: lon };
 
-                const rainfall =
-                    data.daily.precipitation_sum[0];
-
-                weatherData = {
-                    temperature,
-                    humidity,
-                    rainfall
-                };
-
-                document.getElementById("temperature").value =
-                    temperature;
-
-                document.getElementById("humidity").value =
-                    humidity;
-
-                document.getElementById("rainfall").value =
-                    rainfall;
-
-                weatherStatus.textContent =
-                    "Weather information retrieved successfully!";
+                setWeather(data);
 
             } catch (error) {
-
-                weatherStatus.textContent =
-                    "Unable to retrieve weather. Please try again.";
-
-                console.error(error);
-
+                weatherStatus.textContent = error.message;
             }
-
         },
-
-        function (error) {
-
+        error => {
             weatherStatus.textContent =
-                "Location permission denied or unavailable.";
-
+                "Please allow location permission and try again.";
+        },
+        {
+            enableHighAccuracy: true,
+            timeout: 15000
         }
-
     );
-
 });
 
-// =====================================
-// 3. CROP RECOMMENDATION
-// =====================================
-
-const cropForm = document.getElementById("cropForm");
-const resultSection = document.getElementById("resultSection");
-const resultContainer = document.getElementById("result");
-const recommendButton =
-    cropForm.querySelector(".submit-btn");
-
 cropForm.addEventListener("submit", async function (event) {
-
     event.preventDefault();
 
-    const state = stateSelect.value;
-    const district = districtSelect.value;
-    const soil = document.getElementById("soil").value;
-    const season = document.getElementById("season").value;
+    const payload = {
+        state: stateSelect.value,
+        district: districtSelect.value,
+        soil_type: document.getElementById("soil").value,
+        season: seasonSelect.value
+    };
 
-    if (!state || !district || !soil || !season) {
-        alert("Please fill in all farm details.");
+    if (!payload.state || !payload.district ||
+        !payload.soil_type || !payload.season) {
+        alert("Please complete all farm details.");
         return;
     }
 
-    if (API_URL === "YOUR_RENDER_BACKEND_URL") {
-
-        alert(
-            "Your website is ready! First deploy the Flask backend, " +
-            "then add its URL in script.js."
-        );
-
-        return;
-    }
-
-    recommendButton.disabled = true;
-    recommendButton.textContent = "Finding suitable crops...";
-
-    resultSection.hidden = true;
+    const button = cropForm.querySelector(".submit-btn");
+    button.disabled = true;
+    button.textContent = "Finding crops...";
 
     try {
-
         const response = await fetch(`${API_URL}/predict`, {
-
             method: "POST",
-
             headers: {
                 "Content-Type": "application/json"
             },
-
-            body: JSON.stringify({
-
-                state: state,
-                district: district,
-                soil_type: soil,
-                season: season,
-
-                latitude: farmCoordinates?.latitude ?? null,
-                longitude: farmCoordinates?.longitude ?? null,
-
-                temperature: weatherData?.temperature ?? null,
-                humidity: weatherData?.humidity ?? null,
-                rainfall: weatherData?.rainfall ?? null
-
-            })
-
+            body: JSON.stringify(payload)
         });
 
         const data = await response.json();
 
         if (!response.ok) {
-            throw new Error(data.error || "Prediction failed.");
+            throw new Error(data.error || "Prediction failed");
         }
 
-        displayResults(data);
+        resultContainer.innerHTML = "";
 
-    } catch (error) {
+        data.recommendations.forEach((crop, index) => {
+            const card = document.createElement("div");
+            card.className = "crop-card";
 
-        alert("Unable to get crop recommendations: " + error.message);
+            const heading = document.createElement("h3");
+            heading.textContent =
+                `${index + 1}. ${crop.crop}`;
 
-        console.error(error);
+            const score = document.createElement("p");
+            score.textContent =
+                `Model score: ${crop.probability}%`;
 
-    } finally {
+            card.appendChild(heading);
+            card.appendChild(score);
 
-        recommendButton.disabled = false;
-        recommendButton.textContent = "🌾 Recommend Crops";
+            resultContainer.appendChild(card);
+        });
 
-    }
-
-});
-
-// =====================================
-// 4. DISPLAY RECOMMENDATIONS
-// =====================================
-
-function displayResults(data) {
-
-    resultContainer.innerHTML = "";
-
-    const crops = data.recommendations || [];
-
-    if (crops.length === 0) {
-
-        resultContainer.textContent =
-            "No crop recommendations were returned.";
+        if (data.season_data_fallback) {
+            const note = document.createElement("p");
+            note.textContent =
+                "Note: Historical data for this exact season was unavailable; district-wide historical values were used.";
+            resultContainer.appendChild(note);
+        }
 
         resultSection.hidden = false;
+        resultSection.scrollIntoView({ behavior: "smooth" });
 
-        return;
+    } catch (error) {
+        alert(error.message);
+    } finally {
+        button.disabled = false;
+        button.textContent = "🌾 Recommend Crops";
     }
+});
 
-    crops.forEach(function (crop, index) {
-
-        const name = typeof crop === "string"
-            ? crop
-            : crop.crop;
-
-        const score = typeof crop === "string"
-            ? null
-            : crop.probability;
-
-        const card = document.createElement("div");
-
-        card.className = "crop-card";
-
-        const heading = document.createElement("h3");
-        heading.textContent = `${index + 1}. ${name}`;
-
-        card.appendChild(heading);
-
-        if (score !== null && score !== undefined) {
-
-            const description = document.createElement("p");
-
-            description.textContent =
-                `Model score: ${Number(score).toFixed(1)}%`;
-
-            card.appendChild(description);
-
-        }
-
-        resultContainer.appendChild(card);
-
-    });
-
-    resultSection.hidden = false;
-
-    resultSection.scrollIntoView({
-        behavior: "smooth"
-    });
-
-}
+loadLocations();
