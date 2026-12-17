@@ -8,32 +8,29 @@ import pandas as pd
 from flask import Flask, request, jsonify
 from flask_cors import CORS
 
-
 app = Flask(__name__)
 CORS(app)
-
 
 # =====================================
 # MODEL DOWNLOAD AND LOADING
 # =====================================
 
-MODEL_FILE = "farmerwise_100_tree_model.joblib"
+MODEL_FILE = "farmerwise_50_tree_model.joblib"
 
 MODEL_URL = (
     "https://github.com/akshata18072007-code/"
     "farmerwise-automatic-crop-recommendation/"
-    "releases/download/v5.0/"
-    "farmerwise_100_tree_model.joblib"
+    "releases/download/v6.0/"
+    "farmerwise_50_tree_model.joblib"
 )
 
 
 def download_model():
-
-    if os.path.exists(MODEL_FILE) and os.path.getsize(MODEL_FILE) > 0:
-        print("FarmerWise model already exists.")
+    if os.path.exists(MODEL_FILE) and os.path.getsize(MODEL_FILE) > 1_000_000:
+        print("FarmerWise 50-tree model already exists.", flush=True)
         return
 
-    print("Downloading FarmerWise 100-tree model...")
+    print("Downloading FarmerWise v6.0 model...", flush=True)
 
     temp_file = MODEL_FILE + ".download"
 
@@ -43,7 +40,6 @@ def download_model():
             stream=True,
             timeout=(30, 600)
         ) as response:
-
             response.raise_for_status()
 
             with open(temp_file, "wb") as file:
@@ -58,7 +54,7 @@ def download_model():
 
         os.replace(temp_file, MODEL_FILE)
 
-        print("Model downloaded successfully.")
+        print("Model download completed.", flush=True)
 
     except Exception:
         if os.path.exists(temp_file):
@@ -66,15 +62,22 @@ def download_model():
         raise
 
 
+print("Starting FarmerWise backend...", flush=True)
+
 download_model()
 
-print("Loading trained crop recommendation model...")
+print("Loading trained model...", flush=True)
 
 model = joblib.load(MODEL_FILE)
 
 model.named_steps["classifier"].n_jobs = 1
 
-print("AI model loaded successfully.")
+print("AI model loaded successfully.", flush=True)
+print(
+    "Number of trees:",
+    len(model.named_steps["classifier"].estimators_),
+    flush=True
+)
 
 
 # =====================================
@@ -109,12 +112,17 @@ NUMERIC_FEATURES = [
 
 FEATURES = NUMERIC_FEATURES + ["state", "season"]
 
-print("Downloading agricultural dataset ZIP...")
+DATASET_COLUMNS = FEATURES + [
+    "district",
+    "centroid lat",
+    "centroid_lon"
+]
+
+print("Downloading agricultural dataset...", flush=True)
 
 zip_file = "agricultural_dataset.zip"
 
 try:
-
     with requests.get(
         DATA_ZIP_URL,
         stream=True,
@@ -124,15 +132,13 @@ try:
         response.raise_for_status()
 
         with open(zip_file, "wb") as file:
-
             for chunk in response.iter_content(
                 chunk_size=1024 * 1024
             ):
-
                 if chunk:
                     file.write(chunk)
 
-    print("Loading dataset from ZIP...")
+    print("Dataset ZIP downloaded.", flush=True)
 
     with zipfile.ZipFile(zip_file) as archive:
 
@@ -143,25 +149,23 @@ try:
             )
         )
 
-        dataset_columns = FEATURES + [
-            "district",
-            "centroid lat",
-            "centroid_lon",
-            "dominant_crop"
-        ]
+        print("Reading required dataset columns...", flush=True)
 
         with archive.open(csv_name) as csv_file:
-
             df = pd.read_csv(
                 csv_file,
-                usecols=dataset_columns
+                usecols=DATASET_COLUMNS,
+                dtype={
+                    "state": "category",
+                    "district": "category",
+                    "season": "category"
+                },
+                low_memory=False
             )
 
 finally:
-
     if os.path.exists(zip_file):
         os.remove(zip_file)
-
 
 df.rename(
     columns={"centroid lat": "centroid_lat"},
@@ -182,6 +186,7 @@ missing = [
 if missing:
     raise ValueError(f"Dataset missing columns: {missing}")
 
+print("Preparing district lookup keys...", flush=True)
 
 df["_state_key"] = (
     df["state"].astype("string").str.strip().str.casefold()
@@ -195,9 +200,14 @@ df["_season_key"] = (
     df["season"].astype("string").str.strip().str.casefold()
 )
 
-print("Agricultural dataset loaded successfully.")
-print("Dataset rows:", len(df))
-print("Crop categories:", df["dominant_crop"].nunique())
+print("Agricultural dataset loaded successfully.", flush=True)
+print("Dataset rows:", len(df), flush=True)
+print(
+    "Dataset memory:",
+    round(df.memory_usage(deep=True).sum() / (1024 * 1024), 2),
+    "MB",
+    flush=True
+)
 
 
 # =====================================
@@ -209,7 +219,6 @@ def clean_text(value):
 
 
 def get_district_rows(state, district):
-
     return df.loc[
         (df["_state_key"] == clean_text(state)) &
         (df["_district_key"] == clean_text(district))
@@ -270,7 +279,7 @@ def home():
         "crop_categories": len(
             model.named_steps["classifier"].classes_
         ),
-        "model": "100-tree Random Forest"
+        "model": "50-tree Random Forest"
     })
 
 
@@ -493,6 +502,26 @@ if __name__ == "__main__":
         host="0.0.0.0",
         port=port
     )
+
+
+
+
+
+
+
+            
+    
+
+
+
+
+
+
+
+
+
+
+        
 
         
 
