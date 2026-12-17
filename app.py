@@ -1,7 +1,8 @@
 
 import os
-import requests
 import joblib
+import gdown
+import requests
 import pandas as pd
 
 from flask import Flask, request, jsonify
@@ -10,56 +11,59 @@ from flask_cors import CORS
 app = Flask(__name__)
 CORS(app)
 
-# --------------------------------
+# =====================================
 # MODEL DOWNLOAD AND LOADING
-# --------------------------------
+# =====================================
 
 MODEL_FILE = "farmerwise_expanded_model.joblib"
 
 GOOGLE_DRIVE_FILE_ID = "1pHjMvnJ_7iFEcxB8Y4uOsEYx-4isJdcN"
 
+
 def download_model():
-    if os.path.exists(MODEL_FILE):
-        print("Model file already exists.")
+
+    if os.path.exists(MODEL_FILE) and os.path.getsize(MODEL_FILE) > 0:
+        print("FarmerWise model already exists.")
         return
 
     print("Downloading FarmerWise AI model...")
 
-    url = (
-        "https://drive.google.com/uc"
-        f"?export=download&id={GOOGLE_DRIVE_FILE_ID}"
+    url = f"https://drive.google.com/uc?id={GOOGLE_DRIVE_FILE_ID}"
+
+    temp_file = MODEL_FILE + ".download"
+
+    downloaded_file = gdown.download(
+        url,
+        output=temp_file,
+        quiet=False,
+        fuzzy=True
     )
 
-    response = requests.get(url, stream=True, timeout=120)
-    response.raise_for_status()
-
-    content_type = response.headers.get("Content-Type", "")
-
-    if "text/html" in content_type.lower():
+    if not downloaded_file or not os.path.exists(temp_file):
         raise RuntimeError(
-            "Google Drive returned a web page instead of the model. "
-            "Check that Anyone with the link has Viewer access. "
-            "For large files, use the gdown download method."
+            "Model download failed. Check Google Drive sharing settings."
         )
 
-    with open(MODEL_FILE, "wb") as file:
-        for chunk in response.iter_content(chunk_size=1024 * 1024):
-            if chunk:
-                file.write(chunk)
-
-    if os.path.getsize(MODEL_FILE) == 0:
-        os.remove(MODEL_FILE)
+    if os.path.getsize(temp_file) == 0:
         raise RuntimeError("Downloaded model file is empty.")
 
-    print("Model downloaded successfully.")
+    os.replace(temp_file, MODEL_FILE)
+
+    print("FarmerWise model downloaded successfully.")
 
 
 download_model()
+
+print("Loading trained crop recommendation model...")
+
 model = joblib.load(MODEL_FILE)
 
-# --------------------------------
+print("AI model loaded successfully.")
+
+
+# =====================================
 # AGRICULTURAL DATASET
-# --------------------------------
+# =====================================
 
 DATA_URL = (
     "https://raw.githubusercontent.com/"
@@ -100,20 +104,27 @@ required_columns = FEATURES + [
     "centroid_lon"
 ]
 
-missing = [c for c in required_columns if c not in df.columns]
+missing = [
+    column for column in required_columns
+    if column not in df.columns
+]
 
 if missing:
     raise ValueError(f"Dataset missing columns: {missing}")
 
-# --------------------------------
+print("Agricultural dataset loaded successfully.")
+
+
+# =====================================
 # HELPER FUNCTIONS
-# --------------------------------
+# =====================================
 
 def clean_text(value):
     return str(value).strip().casefold()
 
 
 def get_district_rows(state, district):
+
     return df[
         (df["state"].apply(clean_text) == clean_text(state)) &
         (df["district"].apply(clean_text) == clean_text(district))
@@ -121,6 +132,7 @@ def get_district_rows(state, district):
 
 
 def get_weather(latitude, longitude):
+
     url = "https://api.open-meteo.com/v1/forecast"
 
     params = {
@@ -136,7 +148,12 @@ def get_weather(latitude, longitude):
         "timezone": "auto"
     }
 
-    response = requests.get(url, params=params, timeout=20)
+    response = requests.get(
+        url,
+        params=params,
+        timeout=20
+    )
+
     response.raise_for_status()
 
     data = response.json()
@@ -152,12 +169,13 @@ def get_weather(latitude, longitude):
     }
 
 
-# --------------------------------
-# HOME / HEALTH CHECK
-# --------------------------------
+# =====================================
+# HOME / API HEALTH CHECK
+# =====================================
 
 @app.route("/", methods=["GET"])
 def home():
+
     return jsonify({
         "message": "FarmerWise API is running!",
         "crop_categories": len(
@@ -166,48 +184,62 @@ def home():
     })
 
 
-# --------------------------------
-# AVAILABLE LOCATIONS
-# --------------------------------
+# =====================================
+# AVAILABLE STATES, DISTRICTS, SEASONS
+# =====================================
 
 @app.route("/locations", methods=["GET"])
 def locations():
 
     location_data = {}
 
-    pairs = df[["state", "district"]].dropna().drop_duplicates()
+    pairs = (
+        df[["state", "district"]]
+        .dropna()
+        .drop_duplicates()
+    )
 
     for _, row in pairs.iterrows():
+
         state = str(row["state"]).strip()
         district = str(row["district"]).strip()
 
         location_data.setdefault(state, []).append(district)
 
     for state in location_data:
+
         location_data[state] = sorted(
             set(location_data[state]),
             key=str.casefold
         )
 
     seasons = sorted(
-        df["season"].dropna().astype(str).unique().tolist()
+        df["season"]
+        .dropna()
+        .astype(str)
+        .unique()
+        .tolist()
     )
 
     return jsonify({
-        "states": sorted(location_data.keys(), key=str.casefold),
+        "states": sorted(
+            location_data.keys(),
+            key=str.casefold
+        ),
         "districts": location_data,
         "seasons": seasons
     })
 
 
-# --------------------------------
+# =====================================
 # WEATHER: GPS OR DISTRICT
-# --------------------------------
+# =====================================
 
 @app.route("/weather", methods=["GET"])
 def weather():
 
     try:
+
         lat = request.args.get("lat")
         lon = request.args.get("lon")
 
@@ -217,18 +249,24 @@ def weather():
             longitude = float(lon)
 
             if not (-90 <= latitude <= 90):
-                return jsonify({"error": "Invalid latitude"}), 400
+                return jsonify({
+                    "error": "Invalid latitude"
+                }), 400
 
             if not (-180 <= longitude <= 180):
-                return jsonify({"error": "Invalid longitude"}), 400
+                return jsonify({
+                    "error": "Invalid longitude"
+                }), 400
 
             source = "GPS"
 
         else:
+
             state = request.args.get("state", "")
             district = request.args.get("district", "")
 
             if not state or not district:
+
                 return jsonify({
                     "error": "Provide GPS coordinates or state and district"
                 }), 400
@@ -236,6 +274,7 @@ def weather():
             rows = get_district_rows(state, district)
 
             if rows.empty:
+
                 return jsonify({
                     "error": "District not found in agricultural dataset"
                 }), 404
@@ -244,6 +283,7 @@ def weather():
             longitude = rows["centroid_lon"].median()
 
             if pd.isna(latitude) or pd.isna(longitude):
+
                 return jsonify({
                     "error": "Coordinates unavailable for this district"
                 }), 404
@@ -251,22 +291,27 @@ def weather():
             source = "District coordinates"
 
         result = get_weather(latitude, longitude)
+
         result["source"] = source
 
         return jsonify(result)
 
     except Exception as error:
-        return jsonify({"error": str(error)}), 500
+
+        return jsonify({
+            "error": str(error)
+        }), 500
 
 
-# --------------------------------
-# CROP PREDICTION
-# --------------------------------
+# =====================================
+# CROP RECOMMENDATION
+# =====================================
 
 @app.route("/predict", methods=["POST"])
 def predict():
 
     try:
+
         data = request.get_json(silent=True) or {}
 
         state = str(data.get("state", "")).strip()
@@ -274,6 +319,7 @@ def predict():
         season = str(data.get("season", "")).strip()
 
         if not state or not district or not season:
+
             return jsonify({
                 "error": "State, district and season are required"
             }), 400
@@ -281,6 +327,7 @@ def predict():
         rows = get_district_rows(state, district)
 
         if rows.empty:
+
             return jsonify({
                 "error": "No historical agricultural data for this district"
             }), 404
@@ -290,17 +337,24 @@ def predict():
         ]
 
         if season_rows.empty:
+
             feature_rows = rows
             season_fallback = True
+
         else:
+
             feature_rows = season_rows
             season_fallback = False
 
         values = feature_rows[NUMERIC_FEATURES].median()
 
         if values.isna().any():
+
             return jsonify({
-                "error": "Some required historical soil or climate data is missing"
+                "error": (
+                    "Some required historical soil or climate "
+                    "data is missing"
+                )
             }), 422
 
         input_data = {
@@ -311,9 +365,13 @@ def predict():
         input_data["state"] = state
         input_data["season"] = season
 
-        input_df = pd.DataFrame([input_data], columns=FEATURES)
+        input_df = pd.DataFrame(
+            [input_data],
+            columns=FEATURES
+        )
 
         probabilities = model.predict_proba(input_df)[0]
+
         classes = model.named_steps["classifier"].classes_
 
         top_indices = probabilities.argsort()[-5:][::-1]
@@ -321,34 +379,52 @@ def predict():
         recommendations = []
 
         for index in top_indices:
+
             recommendations.append({
                 "crop": str(classes[index]),
                 "probability": round(
-                    float(probabilities[index]) * 100, 2
+                    float(probabilities[index]) * 100,
+                    2
                 )
             })
 
         return jsonify({
+
             "state": state,
             "district": district,
             "season": season,
+
             "recommendations": recommendations,
+
             "season_data_fallback": season_fallback,
+
             "soil_type_used_by_model": False,
+
             "message": (
                 "Soil type is collected by the website but is not "
-                "a feature in this trained model."
+                "a feature in this trained model. Predictions use "
+                "historical district soil and climate data."
             )
         })
 
     except Exception as error:
-        return jsonify({"error": str(error)}), 500
+
+        app.logger.exception("Crop prediction failed")
+
+        return jsonify({
+            "error": str(error)
+        }), 500
 
 
-# --------------------------------
+# =====================================
 # START SERVER
-# --------------------------------
+# =====================================
 
 if __name__ == "__main__":
+
     port = int(os.environ.get("PORT", 5000))
-    app.run(host="0.0.0.0", port=port)
+
+    app.run(
+        host="0.0.0.0",
+        port=port
+    )
