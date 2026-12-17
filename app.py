@@ -1,4 +1,6 @@
+
 import os
+import re
 import joblib
 import requests
 import pandas as pd
@@ -24,30 +26,102 @@ def download_model():
         print("FarmerWise model already exists.")
         return
 
-    print("Downloading FarmerWise AI model...")
+    print("Downloading FarmerWise AI model from Google Drive...")
 
-    url = f"https://drive.google.com/uc?id={GOOGLE_DRIVE_FILE_ID}"
+    url = "https://drive.google.com/uc"
+
+    session = requests.Session()
+
+    response = session.get(
+        url,
+        params={
+            "export": "download",
+            "id": GOOGLE_DRIVE_FILE_ID
+        },
+        stream=True,
+        timeout=(30, 600)
+    )
+
+    response.raise_for_status()
+
+    # Handle Google's large-file confirmation page
+    if "text/html" in response.headers.get("Content-Type", ""):
+
+        response.close()
+
+        confirm_token = None
+
+        for cookie_name, cookie_value in session.cookies.items():
+            if cookie_name.startswith("download_warning"):
+                confirm_token = cookie_value
+                break
+
+        if not confirm_token:
+
+            page = session.get(
+                url,
+                params={
+                    "export": "download",
+                    "id": GOOGLE_DRIVE_FILE_ID
+                },
+                timeout=(30, 60)
+            )
+
+            match = re.search(
+                r'confirm=([0-9A-Za-z_-]+)',
+                page.text
+            )
+
+            if match:
+                confirm_token = match.group(1)
+
+        if not confirm_token:
+            raise RuntimeError(
+                "Google Drive did not provide a download confirmation. "
+                "Check that the file is shared with Anyone with the link."
+            )
+
+        response = session.get(
+            url,
+            params={
+                "export": "download",
+                "id": GOOGLE_DRIVE_FILE_ID,
+                "confirm": confirm_token
+            },
+            stream=True,
+            timeout=(30, 600)
+        )
+
+        response.raise_for_status()
 
     temp_file = MODEL_FILE + ".download"
 
-    downloaded_file = gdown.download(
-        url,
-        output=temp_file,
-        quiet=False,
-        fuzzy=True
-    )
+    try:
+        with open(temp_file, "wb") as file:
 
-    if not downloaded_file or not os.path.exists(temp_file):
-        raise RuntimeError(
-            "Model download failed. Check Google Drive sharing settings."
-        )
+            for chunk in response.iter_content(chunk_size=1024 * 1024):
 
-    if os.path.getsize(temp_file) == 0:
-        raise RuntimeError("Downloaded model file is empty.")
+                if chunk:
+                    file.write(chunk)
 
-    os.replace(temp_file, MODEL_FILE)
+        if os.path.getsize(temp_file) < 1000000:
+            raise RuntimeError(
+                "Downloaded file is too small. "
+                "Google Drive may have returned an error page."
+            )
 
-    print("FarmerWise model downloaded successfully.")
+        os.replace(temp_file, MODEL_FILE)
+
+        print("FarmerWise model downloaded successfully.")
+
+    except Exception:
+        if os.path.exists(temp_file):
+            os.remove(temp_file)
+        raise
+
+    finally:
+        response.close()
+        session.close()
 
 
 download_model()
