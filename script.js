@@ -1,6 +1,4 @@
-
-const API_URL = "YOUR_RENDER_BACKEND_URL";
-
+const API_URL = "https://farmerwise-backend-3.onrender.com";
 const stateSelect = document.getElementById("state");
 const districtSelect = document.getElementById("district");
 const seasonSelect = document.getElementById("season");
