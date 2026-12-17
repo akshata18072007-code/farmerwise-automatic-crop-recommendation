@@ -1,6 +1,5 @@
 
 import os
-import re
 import joblib
 import requests
 import pandas as pd
@@ -11,13 +10,19 @@ from flask_cors import CORS
 app = Flask(__name__)
 CORS(app)
 
+
 # =====================================
 # MODEL DOWNLOAD AND LOADING
 # =====================================
 
 MODEL_FILE = "farmerwise_expanded_model.joblib"
 
-GOOGLE_DRIVE_FILE_ID = "1pHjMvnJ_7iFEcxB8Y4uOsEYx-4isJdcN"
+MODEL_URL = (
+    "https://github.com/akshata18072007-code/"
+    "farmerwise-automatic-crop-recommendation/"
+    "releases/download/v4.0/"
+    "farmerwise_expanded_model.2.joblib"
+)
 
 
 def download_model():
@@ -26,73 +31,15 @@ def download_model():
         print("FarmerWise model already exists.")
         return
 
-    print("Downloading FarmerWise AI model from Google Drive...")
+    print("Downloading FarmerWise AI model from GitHub...")
 
-    url = "https://drive.google.com/uc"
-
-    session = requests.Session()
-
-    response = session.get(
-        url,
-        params={
-            "export": "download",
-            "id": GOOGLE_DRIVE_FILE_ID
-        },
+    response = requests.get(
+        MODEL_URL,
         stream=True,
         timeout=(30, 600)
     )
 
     response.raise_for_status()
-
-    # Handle Google's large-file confirmation page
-    if "text/html" in response.headers.get("Content-Type", ""):
-
-        response.close()
-
-        confirm_token = None
-
-        for cookie_name, cookie_value in session.cookies.items():
-            if cookie_name.startswith("download_warning"):
-                confirm_token = cookie_value
-                break
-
-        if not confirm_token:
-
-            page = session.get(
-                url,
-                params={
-                    "export": "download",
-                    "id": GOOGLE_DRIVE_FILE_ID
-                },
-                timeout=(30, 60)
-            )
-
-            match = re.search(
-                r'confirm=([0-9A-Za-z_-]+)',
-                page.text
-            )
-
-            if match:
-                confirm_token = match.group(1)
-
-        if not confirm_token:
-            raise RuntimeError(
-                "Google Drive did not provide a download confirmation. "
-                "Check that the file is shared with Anyone with the link."
-            )
-
-        response = session.get(
-            url,
-            params={
-                "export": "download",
-                "id": GOOGLE_DRIVE_FILE_ID,
-                "confirm": confirm_token
-            },
-            stream=True,
-            timeout=(30, 600)
-        )
-
-        response.raise_for_status()
 
     temp_file = MODEL_FILE + ".download"
 
@@ -105,23 +52,21 @@ def download_model():
                     file.write(chunk)
 
         if os.path.getsize(temp_file) < 1000000:
-            raise RuntimeError(
-                "Downloaded file is too small. "
-                "Google Drive may have returned an error page."
-            )
+            raise RuntimeError("Downloaded model file is too small.")
 
         os.replace(temp_file, MODEL_FILE)
 
         print("FarmerWise model downloaded successfully.")
 
     except Exception:
+
         if os.path.exists(temp_file):
             os.remove(temp_file)
+
         raise
 
     finally:
         response.close()
-        session.close()
 
 
 download_model()
