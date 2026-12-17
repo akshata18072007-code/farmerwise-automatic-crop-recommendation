@@ -1,5 +1,6 @@
 
 import os
+import zipfile
 import joblib
 import requests
 import pandas as pd
@@ -7,8 +8,10 @@ import pandas as pd
 from flask import Flask, request, jsonify
 from flask_cors import CORS
 
+
 app = Flask(__name__)
 CORS(app)
+
 
 # =====================================
 # MODEL DOWNLOAD AND LOADING
@@ -78,11 +81,10 @@ print("AI model loaded successfully.")
 # AGRICULTURAL DATASET
 # =====================================
 
-DATA_URL = (
-    "https://raw.githubusercontent.com/"
-    "priyanshupriyank04/india-district-crop-dataset/"
-    "main/dataset_v2/"
-    "india_district_crop_dataset_v2.csv"
+DATA_ZIP_URL = (
+    "https://github.com/priyanshupriyank04/"
+    "india-district-crop-dataset/"
+    "archive/refs/heads/main.zip"
 )
 
 NUMERIC_FEATURES = [
@@ -107,9 +109,59 @@ NUMERIC_FEATURES = [
 
 FEATURES = NUMERIC_FEATURES + ["state", "season"]
 
-print("Loading agricultural dataset...")
+print("Downloading agricultural dataset ZIP...")
 
-df = pd.read_csv(DATA_URL, low_memory=False)
+zip_file = "agricultural_dataset.zip"
+
+try:
+
+    with requests.get(
+        DATA_ZIP_URL,
+        stream=True,
+        timeout=(30, 300)
+    ) as response:
+
+        response.raise_for_status()
+
+        with open(zip_file, "wb") as file:
+
+            for chunk in response.iter_content(
+                chunk_size=1024 * 1024
+            ):
+
+                if chunk:
+                    file.write(chunk)
+
+    print("Loading dataset from ZIP...")
+
+    with zipfile.ZipFile(zip_file) as archive:
+
+        csv_name = next(
+            name for name in archive.namelist()
+            if name.endswith(
+                "dataset_v2/india_district_crop_dataset_v2.csv"
+            )
+        )
+
+        dataset_columns = FEATURES + [
+            "district",
+            "centroid lat",
+            "centroid_lon",
+            "dominant_crop"
+        ]
+
+        with archive.open(csv_name) as csv_file:
+
+            df = pd.read_csv(
+                csv_file,
+                usecols=dataset_columns
+            )
+
+finally:
+
+    if os.path.exists(zip_file):
+        os.remove(zip_file)
+
 
 df.rename(
     columns={"centroid lat": "centroid_lat"},
@@ -129,6 +181,7 @@ missing = [
 
 if missing:
     raise ValueError(f"Dataset missing columns: {missing}")
+
 
 df["_state_key"] = (
     df["state"].astype("string").str.strip().str.casefold()
@@ -162,6 +215,10 @@ def get_district_rows(state, district):
         (df["_district_key"] == clean_text(district))
     ]
 
+
+# =====================================
+# WEATHER FUNCTION
+# =====================================
 
 def get_weather(latitude, longitude):
 
@@ -436,6 +493,8 @@ if __name__ == "__main__":
         host="0.0.0.0",
         port=port
     )
+
+        
 
 
     
