@@ -1,6 +1,5 @@
 
 import os
-import zipfile
 import joblib
 import requests
 import pandas as pd
@@ -8,29 +7,37 @@ import pandas as pd
 from flask import Flask, request, jsonify
 from flask_cors import CORS
 
+# ==========================================
+# FLASK APPLICATION
+# ==========================================
+
 app = Flask(__name__)
 CORS(app)
 
-# =====================================
-# MODEL DOWNLOAD AND LOADING
-# =====================================
+# ==========================================
+# MODEL CONFIGURATION - GITHUB V7.0
+# ==========================================
 
-MODEL_FILE = "farmerwise_50_tree_model.joblib"
+MODEL_FILE = "farmerwise_20_tree_model.joblib"
 
 MODEL_URL = (
     "https://github.com/akshata18072007-code/"
     "farmerwise-automatic-crop-recommendation/"
-    "releases/download/v6.0/"
-    "farmerwise_50_tree_model.joblib"
+    "releases/download/v7.0/"
+    "farmerwise_20_tree_model.joblib"
 )
 
 
 def download_model():
-    if os.path.exists(MODEL_FILE) and os.path.getsize(MODEL_FILE) > 1_000_000:
-        print("FarmerWise 50-tree model already exists.", flush=True)
+
+    if (
+        os.path.exists(MODEL_FILE)
+        and os.path.getsize(MODEL_FILE) > 1_000_000
+    ):
+        print("Model file already exists.", flush=True)
         return
 
-    print("Downloading FarmerWise v6.0 model...", flush=True)
+    print("Downloading FarmerWise v7.0 model...", flush=True)
 
     temp_file = MODEL_FILE + ".download"
 
@@ -40,9 +47,11 @@ def download_model():
             stream=True,
             timeout=(30, 600)
         ) as response:
+
             response.raise_for_status()
 
             with open(temp_file, "wb") as file:
+
                 for chunk in response.iter_content(
                     chunk_size=1024 * 1024
                 ):
@@ -50,15 +59,17 @@ def download_model():
                         file.write(chunk)
 
         if os.path.getsize(temp_file) < 1_000_000:
-            raise RuntimeError("Downloaded model file is too small.")
+            raise RuntimeError("Invalid or incomplete model download.")
 
         os.replace(temp_file, MODEL_FILE)
 
-        print("Model download completed.", flush=True)
+        print("Model downloaded successfully.", flush=True)
 
     except Exception:
+
         if os.path.exists(temp_file):
             os.remove(temp_file)
+
         raise
 
 
@@ -66,28 +77,35 @@ print("Starting FarmerWise backend...", flush=True)
 
 download_model()
 
-print("Loading trained model...", flush=True)
+print("Loading 20-tree model...", flush=True)
 
 model = joblib.load(MODEL_FILE)
 
 model.named_steps["classifier"].n_jobs = 1
 
-print("AI model loaded successfully.", flush=True)
+print("Model loaded successfully!", flush=True)
+
 print(
     "Number of trees:",
     len(model.named_steps["classifier"].estimators_),
     flush=True
 )
 
+print(
+    "Crop categories:",
+    len(model.named_steps["classifier"].classes_),
+    flush=True
+)
 
-# =====================================
-# AGRICULTURAL DATASET
-# =====================================
 
-DATA_ZIP_URL = (
-    "https://github.com/priyanshupriyank04/"
-    "india-district-crop-dataset/"
-    "archive/refs/heads/main.zip"
+# ==========================================
+# DATASET CONFIGURATION
+# ==========================================
+
+DATA_URL = (
+    "https://raw.githubusercontent.com/"
+    "priyanshupriyank04/india-district-crop-dataset/"
+    "main/dataset_v2/india_district_crop_dataset_v2.csv"
 )
 
 NUMERIC_FEATURES = [
@@ -110,124 +128,266 @@ NUMERIC_FEATURES = [
     "wind_m_s"
 ]
 
-FEATURES = NUMERIC_FEATURES + ["state", "season"]
+FEATURES = NUMERIC_FEATURES + [
+    "state",
+    "season"
+]
 
-DATASET_COLUMNS = FEATURES + [
+USE_COLUMNS = FEATURES + [
     "district",
     "centroid lat",
     "centroid_lon"
 ]
 
-print("Downloading agricultural dataset...", flush=True)
 
-zip_file = "agricultural_dataset.zip"
+# ==========================================
+# LOAD ONLY REQUIRED DATA
+# ==========================================
+
+print("Downloading required agricultural CSV data...", flush=True)
 
 try:
-    with requests.get(
-        DATA_ZIP_URL,
-        stream=True,
-        timeout=(30, 300)
-    ) as response:
 
-        response.raise_for_status()
+    df = pd.read_csv(
+        DATA_URL,
+        usecols=USE_COLUMNS,
+        low_memory=False
+    )
 
-        with open(zip_file, "wb") as file:
-            for chunk in response.iter_content(
-                chunk_size=1024 * 1024
-            ):
-                if chunk:
-                    file.write(chunk)
+except Exception as error:
 
-    print("Dataset ZIP downloaded.", flush=True)
+    raise RuntimeError(
+        "Could not load agricultural dataset: " + str(error)
+    )
 
-    with zipfile.ZipFile(zip_file) as archive:
 
-        csv_name = next(
-            name for name in archive.namelist()
-            if name.endswith(
-                "dataset_v2/india_district_crop_dataset_v2.csv"
-            )
-        )
-
-        print("Reading required dataset columns...", flush=True)
-
-        with archive.open(csv_name) as csv_file:
-            df = pd.read_csv(
-                csv_file,
-                usecols=DATASET_COLUMNS,
-                dtype={
-                    "state": "category",
-                    "district": "category",
-                    "season": "category"
-                },
-                low_memory=False
-            )
-
-finally:
-    if os.path.exists(zip_file):
-        os.remove(zip_file)
+print("Dataset downloaded.", flush=True)
 
 df.rename(
-    columns={"centroid lat": "centroid_lat"},
+    columns={
+        "centroid lat": "centroid_lat"
+    },
     inplace=True
 )
 
-required_columns = FEATURES + [
-    "district",
+# Convert numerical columns
+for column in NUMERIC_FEATURES + [
     "centroid_lat",
     "centroid_lon"
+]:
+    df[column] = pd.to_numeric(
+        df[column],
+        errors="coerce"
+    )
+
+# Normalize location and season fields
+for column in ["state", "district", "season"]:
+
+    df[column] = (
+        df[column]
+        .astype("string")
+        .str.strip()
+    )
+
+df.dropna(
+    subset=["state", "district", "season"],
+    inplace=True
+)
+
+df["_state_key"] = df["state"].str.casefold()
+df["_district_key"] = df["district"].str.casefold()
+df["_season_key"] = df["season"].str.casefold()
+
+print("Preparing compact district summaries...", flush=True)
+
+GROUP_COLUMNS = [
+    "_state_key",
+    "_district_key",
+    "_season_key"
 ]
 
-missing = [
-    column for column in required_columns
-    if column not in df.columns
-]
-
-if missing:
-    raise ValueError(f"Dataset missing columns: {missing}")
-
-print("Preparing district lookup keys...", flush=True)
-
-df["_state_key"] = (
-    df["state"].astype("string").str.strip().str.casefold()
+# Store only one median feature row per district and season.
+season_stats = (
+    df.groupby(
+        GROUP_COLUMNS,
+        observed=True
+    )[NUMERIC_FEATURES]
+    .median()
+    .reset_index()
 )
 
-df["_district_key"] = (
-    df["district"].astype("string").str.strip().str.casefold()
+# Store district-level fallback values.
+district_stats = (
+    df.groupby(
+        ["_state_key", "_district_key"],
+        observed=True
+    )[NUMERIC_FEATURES]
+    .median()
+    .reset_index()
 )
 
-df["_season_key"] = (
-    df["season"].astype("string").str.strip().str.casefold()
+# Keep district names and coordinates for location/weather.
+locations_df = (
+    df.groupby(
+        ["_state_key", "_district_key"],
+        observed=True
+    )
+    .agg(
+        state=("state", "first"),
+        district=("district", "first"),
+        latitude=("centroid_lat", "median"),
+        longitude=("centroid_lon", "median")
+    )
+    .reset_index()
 )
 
-print("Agricultural dataset loaded successfully.", flush=True)
-print("Dataset rows:", len(df), flush=True)
+# Keep available season names.
+season_names = sorted(
+    df["season"].dropna().unique().tolist(),
+    key=str.casefold
+)
+
+# Release the large original dataset.
+del df
+
+print("Compact dataset prepared.", flush=True)
+
 print(
-    "Dataset memory:",
-    round(df.memory_usage(deep=True).sum() / (1024 * 1024), 2),
+    "District count:",
+    len(locations_df),
+    flush=True
+)
+
+print(
+    "Season summary count:",
+    len(season_stats),
+    flush=True
+)
+
+print(
+    "Summary memory:",
+    round(
+        (
+            season_stats.memory_usage(deep=True).sum()
+            + district_stats.memory_usage(deep=True).sum()
+            + locations_df.memory_usage(deep=True).sum()
+        ) / (1024 * 1024),
+        2
+    ),
     "MB",
     flush=True
 )
 
 
-# =====================================
+# ==========================================
 # HELPER FUNCTIONS
-# =====================================
+# ==========================================
 
 def clean_text(value):
+
     return str(value).strip().casefold()
 
 
-def get_district_rows(state, district):
-    return df.loc[
-        (df["_state_key"] == clean_text(state)) &
-        (df["_district_key"] == clean_text(district))
+def get_location(state, district):
+
+    state_key = clean_text(state)
+    district_key = clean_text(district)
+
+    result = locations_df.loc[
+        (locations_df["_state_key"] == state_key)
+        & (locations_df["_district_key"] == district_key)
     ]
 
+    if result.empty:
+        return None
 
-# =====================================
+    return result.iloc[0]
+
+
+def get_feature_values(state, district, season):
+
+    state_key = clean_text(state)
+    district_key = clean_text(district)
+    season_key = clean_text(season)
+
+    result = season_stats.loc[
+        (season_stats["_state_key"] == state_key)
+        & (season_stats["_district_key"] == district_key)
+        & (season_stats["_season_key"] == season_key)
+    ]
+
+    fallback = False
+
+    if result.empty:
+
+        result = district_stats.loc[
+            (district_stats["_state_key"] == state_key)
+            & (district_stats["_district_key"] == district_key)
+        ]
+
+        fallback = True
+
+    if result.empty:
+        return None, fallback
+
+    return result.iloc[0][NUMERIC_FEATURES], fallback
+
+
+# ==========================================
+# HOME ROUTE
+# ==========================================
+
+@app.route("/", methods=["GET"])
+def home():
+
+    return jsonify({
+        "message": "FarmerWise API is running!",
+        "model": "20-tree Random Forest",
+        "crop_categories": len(
+            model.named_steps["classifier"].classes_
+        )
+    })
+
+
+# ==========================================
+# LOCATIONS ROUTE
+# ==========================================
+
+@app.route("/locations", methods=["GET"])
+def locations():
+
+    location_data = {}
+
+    for row in locations_df.itertuples(index=False):
+
+        state = str(row.state)
+        district = str(row.district)
+
+        location_data.setdefault(
+            state,
+            []
+        ).append(district)
+
+    for state in location_data:
+
+        location_data[state] = sorted(
+            set(location_data[state]),
+            key=str.casefold
+        )
+
+    return jsonify({
+        "states": sorted(
+            location_data.keys(),
+            key=str.casefold
+        ),
+        "districts": location_data,
+        "seasons": season_names
+    })
+
+
+# ==========================================
 # WEATHER FUNCTION
-# =====================================
+# ==========================================
 
 def get_weather(latitude, longitude):
 
@@ -255,80 +415,24 @@ def get_weather(latitude, longitude):
     response.raise_for_status()
 
     data = response.json()
+
     current = data["current"]
 
     return {
         "temperature": current["temperature_2m"],
         "humidity": current["relative_humidity_2m"],
         "current_precipitation": current["precipitation"],
-        "rainfall_forecast_mm": data["daily"]["precipitation_sum"][0],
+        "rainfall_forecast_mm": (
+            data["daily"]["precipitation_sum"][0]
+        ),
         "latitude": latitude,
         "longitude": longitude
     }
 
 
-# =====================================
-# HOME / API HEALTH CHECK
-# =====================================
-
-@app.route("/", methods=["GET"])
-def home():
-
-    return jsonify({
-        "message": "FarmerWise API is running!",
-        "crop_categories": len(
-            model.named_steps["classifier"].classes_
-        ),
-        "model": "50-tree Random Forest"
-    })
-
-
-# =====================================
-# AVAILABLE STATES, DISTRICTS, SEASONS
-# =====================================
-
-@app.route("/locations", methods=["GET"])
-def locations():
-
-    pairs = (
-        df[["state", "district"]]
-        .dropna()
-        .drop_duplicates()
-    )
-
-    location_data = {}
-
-    for state, district in pairs.itertuples(index=False):
-
-        state = str(state).strip()
-        district = str(district).strip()
-
-        location_data.setdefault(state, []).append(district)
-
-    for state in location_data:
-
-        location_data[state] = sorted(
-            set(location_data[state]),
-            key=str.casefold
-        )
-
-    seasons = sorted(
-        df["season"].dropna().astype(str).unique().tolist()
-    )
-
-    return jsonify({
-        "states": sorted(
-            location_data.keys(),
-            key=str.casefold
-        ),
-        "districts": location_data,
-        "seasons": seasons
-    })
-
-
-# =====================================
-# WEATHER: GPS OR DISTRICT
-# =====================================
+# ==========================================
+# WEATHER API ROUTE
+# ==========================================
 
 @app.route("/weather", methods=["GET"])
 def weather():
@@ -344,10 +448,14 @@ def weather():
             longitude = float(lon)
 
             if not (-90 <= latitude <= 90):
-                return jsonify({"error": "Invalid latitude"}), 400
+                return jsonify({
+                    "error": "Invalid latitude"
+                }), 400
 
             if not (-180 <= longitude <= 180):
-                return jsonify({"error": "Invalid longitude"}), 400
+                return jsonify({
+                    "error": "Invalid longitude"
+                }), 400
 
             source = "GPS"
 
@@ -357,28 +465,38 @@ def weather():
             district = request.args.get("district", "")
 
             if not state or not district:
+
                 return jsonify({
-                    "error": "Provide GPS coordinates or state and district"
+                    "error": (
+                        "Provide GPS coordinates or "
+                        "state and district"
+                    )
                 }), 400
 
-            rows = get_district_rows(state, district)
+            location = get_location(state, district)
 
-            if rows.empty:
+            if location is None:
+
                 return jsonify({
-                    "error": "District not found in agricultural dataset"
+                    "error": "District not found"
                 }), 404
 
-            latitude = rows["centroid_lat"].median()
-            longitude = rows["centroid_lon"].median()
+            latitude = location["latitude"]
+            longitude = location["longitude"]
 
             if pd.isna(latitude) or pd.isna(longitude):
+
                 return jsonify({
-                    "error": "Coordinates unavailable for this district"
+                    "error": "District coordinates unavailable"
                 }), 404
 
             source = "District coordinates"
 
-        result = get_weather(latitude, longitude)
+        result = get_weather(
+            latitude,
+            longitude
+        )
+
         result["source"] = source
 
         return jsonify(result)
@@ -387,12 +505,14 @@ def weather():
 
         app.logger.exception("Weather request failed")
 
-        return jsonify({"error": str(error)}), 500
+        return jsonify({
+            "error": str(error)
+        }), 500
 
 
-# =====================================
-# CROP RECOMMENDATION
-# =====================================
+# ==========================================
+# CROP PREDICTION API
+# ==========================================
 
 @app.route("/predict", methods=["POST"])
 def predict():
@@ -401,45 +521,52 @@ def predict():
 
         data = request.get_json(silent=True) or {}
 
-        state = str(data.get("state", "")).strip()
-        district = str(data.get("district", "")).strip()
-        season = str(data.get("season", "")).strip()
+        state = str(
+            data.get("state", "")
+        ).strip()
+
+        district = str(
+            data.get("district", "")
+        ).strip()
+
+        season = str(
+            data.get("season", "")
+        ).strip()
 
         if not state or not district or not season:
-            return jsonify({
-                "error": "State, district and season are required"
-            }), 400
 
-        rows = get_district_rows(state, district)
-
-        if rows.empty:
-            return jsonify({
-                "error": "No historical agricultural data for this district"
-            }), 404
-
-        season_rows = rows.loc[
-            rows["_season_key"] == clean_text(season)
-        ]
-
-        if season_rows.empty:
-            feature_rows = rows
-            season_fallback = True
-        else:
-            feature_rows = season_rows
-            season_fallback = False
-
-        values = feature_rows[NUMERIC_FEATURES].median()
-
-        if values.isna().any():
             return jsonify({
                 "error": (
-                    "Some required historical soil or climate "
+                    "State, district and season are required"
+                )
+            }), 400
+
+        feature_values, fallback = get_feature_values(
+            state,
+            district,
+            season
+        )
+
+        if feature_values is None:
+
+            return jsonify({
+                "error": (
+                    "No historical agricultural data "
+                    "for this district"
+                )
+            }), 404
+
+        if feature_values.isna().any():
+
+            return jsonify({
+                "error": (
+                    "Some required soil or climate "
                     "data is missing"
                 )
             }), 422
 
         input_data = {
-            feature: values[feature]
+            feature: feature_values[feature]
             for feature in NUMERIC_FEATURES
         }
 
@@ -453,7 +580,9 @@ def predict():
 
         probabilities = model.predict_proba(input_df)[0]
 
-        classes = model.named_steps["classifier"].classes_
+        classes = (
+            model.named_steps["classifier"].classes_
+        )
 
         top_indices = probabilities.argsort()[-5:][::-1]
 
@@ -474,34 +603,38 @@ def predict():
             "district": district,
             "season": season,
             "recommendations": recommendations,
-            "season_data_fallback": season_fallback,
+            "season_data_fallback": fallback,
             "soil_type_used_by_model": False,
             "message": (
-                "Recommendations use historical district soil "
-                "and climate data. Live weather is available "
-                "through the weather endpoint."
+                "Recommendations use historical district "
+                "soil and climate data."
             )
         })
 
     except Exception as error:
 
-        app.logger.exception("Crop prediction failed")
+        app.logger.exception("Prediction failed")
 
-        return jsonify({"error": str(error)}), 500
+        return jsonify({
+            "error": str(error)
+        }), 500
 
 
-# =====================================
-# START SERVER
-# =====================================
+# ==========================================
+# START APPLICATION
+# ==========================================
 
 if __name__ == "__main__":
 
-    port = int(os.environ.get("PORT", 5000))
+    port = int(
+        os.environ.get("PORT", 5000)
+    )
 
     app.run(
         host="0.0.0.0",
         port=port
     )
+
 
 
 
