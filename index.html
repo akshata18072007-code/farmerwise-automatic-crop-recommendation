@@ -2,108 +2,97 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-<meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>FarmerWise - Smart Crop Recommendation</title>
-<link rel="stylesheet" href="style.css">
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>FarmerWise - Smart Crop Recommendation</title>
+  <link rel="stylesheet" href="style.css">
 </head>
 <body>
-
-<header>
+  <header class="hero">
     <h1>🌱 FarmerWise</h1>
-    <p>Smart Crop Recommendation System</p>
-    <p>Make better farming decisions with soil and weather data.</p>
-</header>
+    <p>AI-Powered Crop Recommendation System</p>
+    <p>Smarter farming decisions with local agricultural and weather data.</p>
+  </header>
 
-<main>
-<section class="card">
-    <h2>Farm Location</h2>
+  <main class="container">
+    <section class="card">
+      <h2>📍 Farm Location</h2>
 
-    <label>State / UT</label>
-    <select id="state">
-        <option value="">Select State</option>
-        <option>Karnataka</option>
-        <option>Maharashtra</option>
-        <option>Andhra Pradesh</option>
-        <option>Telangana</option>
-        <option>Tamil Nadu</option>
-        <option>Kerala</option>
-    </select>
+      <label for="state">State / Union Territory</label>
+      <select id="state">
+        <option value="">Loading states...</option>
+      </select>
 
-    <label>District</label>
-    <select id="district">
-        <option value="">Select District</option>
-        <option>Vijayapura</option>
-        <option>Bengaluru</option>
-        <option>Belagavi</option>
-        <option>Bagalkot</option>
-        <option>Mysuru</option>
-    </select>
+      <label for="district">District</label>
+      <select id="district" disabled>
+        <option value="">Select state first</option>
+      </select>
 
-    <label>Soil Type</label>
-    <select id="soil_type">
-        <option value="">Select Soil</option>
-        <option>Black Soil</option>
-        <option>Red Soil</option>
-        <option>Alluvial Soil</option>
-        <option>Laterite Soil</option>
-        <option>Sandy Soil</option>
-    </select>
+      <label for="season">Growing Season</label>
+      <select id="season">
+        <option value="">Loading seasons...</option>
+      </select>
 
-    <label>Season</label>
-    <select id="season">
-        <option value="">Select Season</option>
-        <option>Rabi (Winter)</option>
-        <option>Kharif (Monsoon)</option>
-        <option>Zaid (Summer)</option>
-    </select>
-</section>
+      <p id="locationStatus" class="status"></p>
+    </section>
 
-<section class="card">
-    <h2>Soil and Weather Parameters</h2>
+    <section class="card">
+      <h2>🌦️ Automatic Weather Conditions</h2>
+      <p class="help">
+        Weather is fetched automatically after you select a district.
+      </p>
 
-    <button type="button" onclick="getFarmWeather()">
-        📍 Detect Location & Get Automatic Weather
-    </button>
+      <p id="weatherStatus" class="status">
+        Select a state and district to load weather.
+      </p>
 
-    <p id="weatherStatus"></p>
+      <div class="weather-grid">
+        <div class="weather-item">
+          <span>Temperature</span>
+          <strong id="temperature">--</strong>
+          <small>°C</small>
+        </div>
+        <div class="weather-item">
+          <span>Humidity</span>
+          <strong id="humidity">--</strong>
+          <small>%</small>
+        </div>
+        <div class="weather-item">
+          <span>Rainfall today</span>
+          <strong id="rainfall">--</strong>
+          <small>mm forecast</small>
+        </div>
+      </div>
 
-    <div class="grid">
-        <label>Nitrogen (N)<input id="N" type="number" step="any"></label>
-        <label>Phosphorus (P)<input id="P" type="number" step="any"></label>
-        <label>Potassium (K)<input id="K" type="number" step="any"></label>
-        <label>Soil pH<input id="ph" type="number" step="any"></label>
-        <label>Organic Carbon (g/kg)<input id="organic_carbon" type="number" step="any"></label>
-        <label>Clay (%)<input id="clay" type="number" step="any"></label>
-        <label>Sand (%)<input id="sand" type="number" step="any"></label>
-        <label>Silt (%)<input id="silt" type="number" step="any"></label>
-        <label>Mean Temperature (°C)<input id="temperature" type="number" step="any" readonly></label>
-        <label>Maximum Temperature (°C)<input id="max_temperature" type="number" step="any" readonly></label>
-        <label>Minimum Temperature (°C)<input id="min_temperature" type="number" step="any" readonly></label>
-        <label>Humidity (%)<input id="humidity" type="number" step="any" readonly></label>
-        <label>Rainfall (mm)<input id="rainfall" type="number" step="any" readonly></label>
-        <label>Solar Radiation<input id="solar_radiation" type="number" step="any" readonly></label>
-        <label>Wind Speed (m/s)<input id="wind_speed" type="number" step="any" readonly></label>
-        <label>Elevation (m)<input id="elevation" type="number" step="any" readonly></label>
-    </div>
+      <button type="button" id="weatherBtn" class="secondary-btn">
+        📍 Use my GPS location instead
+      </button>
+    </section>
 
-    <p>Soil nutrient values must come from soil testing or sensors.</p>
+    <section class="card">
+      <h2>🌾 Crop Recommendation</h2>
+      <p class="help">
+        Select your location and season. FarmerWise will use the
+        available historical district and seasonal data.
+      </p>
 
-    <button type="button" onclick="getRecommendation()">
-        🌾 Get Crop Recommendation
-    </button>
-</section>
+      <button type="button" id="predictBtn" class="submit-btn" disabled>
+        Get Crop Recommendations
+      </button>
 
-<section class="card">
-    <h2>Crop Recommendations</h2>
-    <div id="results">Your crop recommendations will appear here.</div>
-</section>
-</main>
+      <p id="predictionStatus" class="status"></p>
+    </section>
 
-<footer>
-    <p>FarmerWise | Smart Agriculture Through Machine Learning</p>
-</footer>
+    <section class="card" id="resultSection" hidden>
+      <h2>🌱 Recommended Crops</h2>
+      <div id="result"></div>
+    </section>
+  </main>
 
-<script src="script.js"></script>
+  <footer>
+    FarmerWise | Smart Agriculture Through Machine Learning
+  </footer>
+
+  <script src="script.js"></script>
 </body>
 </html>
